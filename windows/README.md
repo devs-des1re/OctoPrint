@@ -11,7 +11,7 @@ Run OctoPrint on Windows in the background, with an optional webcam stream and a
 ## 1. Install OctoPrint from this fork
 
 ```powershell
-git clone https://github.com/devs-des1re/OctoPrint.git
+git clone -b windows-launcher https://github.com/devs-des1re/OctoPrint.git
 python -m venv "$env:USERPROFILE\OctoPrint\venv"
 & "$env:USERPROFILE\OctoPrint\venv\Scripts\python.exe" -m pip install -e .\OctoPrint
 ```
