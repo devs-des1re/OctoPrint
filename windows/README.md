@@ -4,7 +4,7 @@ Run OctoPrint on Windows in the background, with an optional webcam stream and a
 
 ## Requirements
 
-- Windows 10 or 11
+- Windows 10 (version 1809 or newer) or Windows 11
 - Python 3.9 or newer
 - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) if you want remote access
 

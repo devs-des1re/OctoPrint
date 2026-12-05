@@ -26,6 +26,8 @@ $startLink = Join-Path $desktop "$TaskPrefix.lnk"
 $stopLink = Join-Path $desktop "Stop $TaskPrefix.lnk"
 $startScript = Join-Path $PSScriptRoot 'start-octoprint.ps1'
 $stopScript = Join-Path $PSScriptRoot 'stop-octoprint.ps1'
+$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+$powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
 if ($Remove) {
     & $stopScript -TaskPrefix $TaskPrefix
@@ -69,14 +71,23 @@ function Register-LauncherTask([string]$Name, [string]$Execute, [string]$Argumen
     Write-Host "Registered task: $Name"
 }
 
-Register-LauncherTask $serverTask $Python "-m octoprint serve --host $ListenHost --port $Port --basedir `"$BaseDir`""
+function Get-ConsolePython([string]$Path) {
+    $console = Join-Path (Split-Path $Path) 'python.exe'
+    if ((Split-Path $Path -Leaf) -ieq 'pythonw.exe' -and (Test-Path $console)) {
+        return $console
+    }
+    return $Path
+}
+
+$serverPython = Get-ConsolePython $Python
+Register-LauncherTask $serverTask $conhost "--headless `"$serverPython`" -m octoprint serve --host $ListenHost --port $Port --basedir `"$BaseDir`""
 
 if ($WebcamScript) {
     if (-not (Test-Path $WebcamScript)) {
         throw "Webcam script not found: $WebcamScript"
     }
-    $webcamExe = if ($WebcamPython) { $WebcamPython } else { $Python }
-    Register-LauncherTask $webcamTask $webcamExe "`"$WebcamScript`""
+    $webcamPythonPath = Get-ConsolePython $(if ($WebcamPython) { $WebcamPython } else { $Python })
+    Register-LauncherTask $webcamTask $conhost "--headless `"$webcamPythonPath`" `"$WebcamScript`""
 }
 
 if ($TunnelName) {
@@ -92,16 +103,15 @@ if ($TunnelName) {
     if (-not $Cloudflared -or -not (Test-Path $Cloudflared)) {
         throw 'cloudflared not found. Install it or pass -Cloudflared with its full path.'
     }
-    $command = "& '$Cloudflared' tunnel"
+    $command = "--headless `"$Cloudflared`" tunnel"
     if ($TunnelConfig) {
         if (-not (Test-Path $TunnelConfig)) {
             throw "Tunnel config not found: $TunnelConfig"
         }
-        $command += " --config '$TunnelConfig'"
+        $command += " --config `"$TunnelConfig`""
     }
-    $command += " --logfile '$(Join-Path $rootDir 'cloudflared.log')' run $TunnelName"
-    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    Register-LauncherTask $tunnelTask $powershell "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$command`""
+    $command += " --logfile `"$(Join-Path $rootDir 'cloudflared.log')`" run $TunnelName"
+    Register-LauncherTask $tunnelTask $conhost $command
 }
 
 if ($NoShortcuts) {
@@ -155,8 +165,8 @@ function New-LauncherIcon([string]$Path, [switch]$Stop) {
 function New-LauncherShortcut([string]$Path, [string]$Script, [string]$Arguments, [string]$Icon, [string]$Description) {
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($Path)
-    $link.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $link.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Script`" $Arguments"
+    $link.TargetPath = $conhost
+    $link.Arguments = "--headless `"$powershell`" -NoProfile -ExecutionPolicy Bypass -File `"$Script`" $Arguments"
     $link.WorkingDirectory = $PSScriptRoot
     $link.IconLocation = "$Icon,0"
     $link.WindowStyle = 7
