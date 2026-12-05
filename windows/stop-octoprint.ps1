@@ -1,19 +1,17 @@
-$tasks = 'OctoPrint Tunnel', 'OctoPrint Webcam', 'OctoPrint'
+param(
+    [string]$TaskPrefix = 'OctoPrint'
+)
 
-foreach ($name in $tasks) {
-    $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-    if ($task -and $task.State -eq 'Running') {
-        Stop-ScheduledTask -TaskName $name
-    }
-}
+$tasks = @("$TaskPrefix Tunnel", "$TaskPrefix Webcam", $TaskPrefix) |
+    ForEach-Object { Get-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue } |
+    Where-Object { $_ }
 
 $all = Get-CimInstance Win32_Process
+$signatures = @($tasks | ForEach-Object { $_.Actions } | Where-Object { $_.Arguments } | ForEach-Object { $_.Arguments.Trim() })
+
 $targets = @($all | Where-Object {
-    $_.ProcessId -ne $PID -and (
-        $_.CommandLine -like '*-m octoprint serve*' -or
-        $_.CommandLine -like '*webcam.py*' -or
-        $_.CommandLine -like '*tunnel*run octoprint*'
-    )
+    $line = $_.CommandLine
+    $_.ProcessId -ne $PID -and $line -and @($signatures | Where-Object { $line.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
 } | ForEach-Object { $_.ProcessId })
 
 $added = $true
@@ -21,6 +19,12 @@ while ($added) {
     $children = @($all | Where-Object { $targets -contains $_.ParentProcessId -and $targets -notcontains $_.ProcessId } | ForEach-Object { $_.ProcessId })
     $added = $children.Count -gt 0
     $targets += $children
+}
+
+foreach ($task in $tasks) {
+    if ($task.State -eq 'Running') {
+        Stop-ScheduledTask -TaskName $task.TaskName
+    }
 }
 
 foreach ($id in $targets) {

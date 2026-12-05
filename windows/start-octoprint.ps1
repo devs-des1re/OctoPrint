@@ -1,7 +1,14 @@
-$tasks = 'OctoPrint', 'OctoPrint Webcam', 'OctoPrint Tunnel'
+param(
+    [string]$TaskPrefix = 'OctoPrint',
+    [int]$Port = 5000,
+    [switch]$NoBrowser
+)
+
+$tasks = @($TaskPrefix, "$TaskPrefix Webcam", "$TaskPrefix Tunnel")
 
 foreach ($name in $tasks) {
-    if ((Get-ScheduledTask -TaskName $name).State -ne 'Running') {
+    $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+    if ($task -and $task.State -ne 'Running') {
         Start-ScheduledTask -TaskName $name
     }
 }
@@ -11,7 +18,7 @@ $up = $false
 while (-not $up -and (Get-Date) -lt $deadline) {
     $client = New-Object System.Net.Sockets.TcpClient
     try {
-        $client.Connect('127.0.0.1', 5000)
+        $client.Connect('127.0.0.1', $Port)
         $up = $true
     } catch {
         Start-Sleep -Seconds 1
@@ -20,4 +27,10 @@ while (-not $up -and (Get-Date) -lt $deadline) {
     }
 }
 
-Start-Process 'http://127.0.0.1:5000'
+if (-not $up) {
+    exit 1
+}
+
+if (-not $NoBrowser) {
+    Start-Process "http://127.0.0.1:$Port"
+}
