@@ -1,6 +1,6 @@
 # OctoPrint Windows launcher
 
-Run OctoPrint on Windows in the background, with an optional webcam stream and an optional Cloudflare Tunnel for remote access. Everything starts and stops from two desktop shortcuts, with no terminal windows left open.
+Run OctoPrint on Windows in the background, with an optional webcam stream and an optional Cloudflare Tunnel for remote access. Everything starts and stops from one desktop shortcut, with no terminal windows.
 
 ## Requirements
 
@@ -57,7 +57,7 @@ With a tunnel, a webcam script and start at logon:
   -StartAtLogon
 ```
 
-This registers scheduled tasks for OctoPrint, the webcam and the tunnel, and creates two desktop shortcuts. If PowerShell blocks the script, run it with `powershell -ExecutionPolicy Bypass -File .\OctoPrint\windows\setup.ps1` instead.
+This registers scheduled tasks for OctoPrint, the webcam and the tunnel, and creates a desktop shortcut. If PowerShell blocks the script, run it with `powershell -ExecutionPolicy Bypass -File .\OctoPrint\windows\setup.ps1` instead.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -70,21 +70,26 @@ This registers scheduled tasks for OctoPrint, the webcam and the tunnel, and cre
 | `-Cloudflared` | found automatically | Path to `cloudflared.exe` |
 | `-WebcamScript` | none | Python script that serves the webcam stream |
 | `-WebcamPython` | same as `-Python` | Python that runs the webcam script |
-| `-TaskPrefix` | `OctoPrint` | Name used for the tasks and shortcuts |
+| `-TaskPrefix` | `OctoPrint` | Name used for the tasks and the shortcut |
 | `-StartAtLogon` | off | Start everything when you log in |
-| `-NoShortcuts` | off | Skip the desktop shortcuts |
-| `-Remove` | off | Stop everything and remove the tasks and shortcuts |
+| `-NoShortcuts` | off | Skip the desktop shortcut |
+| `-Remove` | off | Stop everything and remove the tasks and the shortcut |
 
 Run the setup again at any time to change the options.
 
 ## 4. Use it
 
-- **OctoPrint** shortcut: starts OctoPrint, the webcam and the tunnel, then opens OctoPrint in your browser.
-- **Stop OctoPrint** shortcut: stops all of them.
+The desktop shortcut switches between two states:
+
+- **Start OctoPrint**: starts OctoPrint, the webcam and the tunnel, then opens OctoPrint in your browser. The shortcut then turns into Stop OctoPrint.
+- **Stop OctoPrint**: stops all of them. The shortcut then turns back into Start OctoPrint.
+
+It always acts on what is actually running, so a click does the right thing even if OctoPrint was started some other way.
 
 From a terminal:
 
 ```powershell
+.\OctoPrint\windows\toggle-octoprint.ps1
 .\OctoPrint\windows\start-octoprint.ps1
 .\OctoPrint\windows\start-octoprint.ps1 -NoBrowser
 .\OctoPrint\windows\stop-octoprint.ps1

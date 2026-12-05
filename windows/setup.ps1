@@ -18,33 +18,46 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'launcher-common.ps1')
+
 $serverTask = $TaskPrefix
 $webcamTask = "$TaskPrefix Webcam"
 $tunnelTask = "$TaskPrefix Tunnel"
+$launcherTask = "$TaskPrefix Launcher"
 $desktop = [Environment]::GetFolderPath('Desktop')
-$startLink = Join-Path $desktop "$TaskPrefix.lnk"
-$stopLink = Join-Path $desktop "Stop $TaskPrefix.lnk"
+$links = @(
+    (Join-Path $desktop "Start $TaskPrefix.lnk"),
+    (Join-Path $desktop "Stop $TaskPrefix.lnk"),
+    (Join-Path $desktop "$TaskPrefix.lnk")
+)
 $startScript = Join-Path $PSScriptRoot 'start-octoprint.ps1'
 $stopScript = Join-Path $PSScriptRoot 'stop-octoprint.ps1'
+$toggleScript = Join-Path $PSScriptRoot 'toggle-octoprint.ps1'
 $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
+function Remove-LauncherTask([string]$Name) {
+    if (Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName $Name -Confirm:$false
+        Write-Host "Removed task: $Name"
+    }
+}
+
 if ($Remove) {
     & $stopScript -TaskPrefix $TaskPrefix
-    foreach ($name in @($serverTask, $webcamTask, $tunnelTask)) {
-        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-            Unregister-ScheduledTask -TaskName $name -Confirm:$false
-            Write-Host "Removed task: $name"
-        }
+    foreach ($name in @($launcherTask, $serverTask, $webcamTask, $tunnelTask)) {
+        Remove-LauncherTask $name
     }
-    Remove-Item $startLink, $stopLink -ErrorAction SilentlyContinue
-    Write-Host 'Removed shortcuts.'
+    Remove-Item $links -ErrorAction SilentlyContinue
+    Write-Host 'Removed shortcut.'
     return
 }
 
 if (-not (Test-Path $Python)) {
     throw "Python not found: $Python"
 }
+
+$wasRunning = Test-LauncherRunning $TaskPrefix
 
 $rootDir = Split-Path $BaseDir
 if (-not (Test-Path $rootDir)) {
@@ -55,7 +68,7 @@ $user = "$env:USERDOMAIN\$env:USERNAME"
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 
-function Register-LauncherTask([string]$Name, [string]$Execute, [string]$Arguments) {
+function Register-LauncherTask([string]$Name, [string]$Execute, [string]$Arguments, [switch]$AtLogon) {
     $action = New-ScheduledTaskAction -Execute $Execute -Argument $Arguments -WorkingDirectory $rootDir
     $options = @{
         TaskName  = $Name
@@ -64,7 +77,7 @@ function Register-LauncherTask([string]$Name, [string]$Execute, [string]$Argumen
         Settings  = $settings
         Force     = $true
     }
-    if ($StartAtLogon) {
+    if ($AtLogon) {
         $options.Trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
     }
     Register-ScheduledTask @options | Out-Null
@@ -112,6 +125,17 @@ if ($TunnelName) {
     }
     $command += " --logfile `"$(Join-Path $rootDir 'cloudflared.log')`" run $TunnelName"
     Register-LauncherTask $tunnelTask $conhost $command
+}
+
+if ($StartAtLogon) {
+    Register-LauncherTask $launcherTask $conhost "--headless `"$powershell`" -NoProfile -ExecutionPolicy Bypass -File `"$startScript`" -TaskPrefix `"$TaskPrefix`" -Port $Port -NoBrowser" -AtLogon
+} else {
+    Remove-LauncherTask $launcherTask
+}
+
+if ($wasRunning) {
+    & $startScript -TaskPrefix $TaskPrefix -Port $Port -NoBrowser
+    Write-Host "Restarted $TaskPrefix."
 }
 
 if ($NoShortcuts) {
@@ -182,7 +206,11 @@ $stopIcon = Join-Path $iconDir 'stop.ico'
 New-LauncherIcon $startIcon
 New-LauncherIcon $stopIcon -Stop
 
-New-LauncherShortcut $startLink $startScript "-TaskPrefix `"$TaskPrefix`" -Port $Port" $startIcon "Start $TaskPrefix"
-New-LauncherShortcut $stopLink $stopScript "-TaskPrefix `"$TaskPrefix`"" $stopIcon "Stop $TaskPrefix"
+Remove-Item $links -ErrorAction SilentlyContinue
+$running = Test-LauncherRunning $TaskPrefix
+$linkPath = if ($running) { $links[1] } else { $links[0] }
+$linkIcon = if ($running) { $stopIcon } else { $startIcon }
+$linkLabel = if ($running) { "Stop $TaskPrefix" } else { "Start $TaskPrefix" }
+New-LauncherShortcut $linkPath $toggleScript "-TaskPrefix `"$TaskPrefix`" -Port $Port" $linkIcon $linkLabel
 
-Write-Host "Done. Use the $TaskPrefix shortcut to start it."
+Write-Host "Done. The desktop shortcut starts $TaskPrefix, and changes to Stop $TaskPrefix while it is running."

@@ -2,6 +2,8 @@ param(
     [string]$TaskPrefix = 'OctoPrint'
 )
 
+. (Join-Path $PSScriptRoot 'launcher-common.ps1')
+
 $tasks = @("$TaskPrefix Tunnel", "$TaskPrefix Webcam", $TaskPrefix) |
     ForEach-Object { Get-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue } |
     Where-Object { $_ }
@@ -30,3 +32,5 @@ foreach ($task in $tasks) {
 foreach ($id in $targets) {
     Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
 }
+
+Update-LauncherShortcut $TaskPrefix $false

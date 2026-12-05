@@ -4,9 +4,9 @@ param(
     [switch]$NoBrowser
 )
 
-$tasks = @($TaskPrefix, "$TaskPrefix Webcam", "$TaskPrefix Tunnel")
+. (Join-Path $PSScriptRoot 'launcher-common.ps1')
 
-foreach ($name in $tasks) {
+foreach ($name in Get-LauncherTaskNames $TaskPrefix) {
     $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
     if ($task -and $task.State -ne 'Running') {
         Start-ScheduledTask -TaskName $name
@@ -26,6 +26,8 @@ while (-not $up -and (Get-Date) -lt $deadline) {
         $client.Dispose()
     }
 }
+
+Update-LauncherShortcut $TaskPrefix (Test-LauncherRunning $TaskPrefix)
 
 if (-not $up) {
     exit 1
